@@ -24,6 +24,8 @@ agent_created: true
 
 3. **多盘扫描必须逐盘对账，不能合并。** C 盘缺口通常是 WindowsApps（TrustedInstaller 锁死）加 System Volume Information 加 NTFS 元数据，可达 21G；D/E/F 数据盘缺口一般只有 1~4G。合并对账会把系统盘的问题摊薄成「整体正常」。详见 `references/pitfalls-2026-12.md` 第 15 条。
 
+4. **先拍快照再动手。** 每次清理前给相关盘拍一份快照存基线。下次空间又掉了，直接对比两份快照，看「谁变大了」，不用从零重扫一遍再猜。这是 WhoShitsOnMyC 那类工具的核心思路，详见 `references/snapshot-design.md`。
+
 **每次扫描后先做三件事**：把结果单独存文件（不要覆盖上一轮）、用 diff 列出与上轮的变化、逐项核实变化是否对应真实的文件增删。最近一轮的完整案例见 `references/case-2026-12-01.md`，里面记录了 14.7G → 47G 的完整账本、四盘扫描结果、以及 19:11 复扫确认。
 
 ### ★★ 最重要的一条：**一次问完，不要一轮轮问**
@@ -110,6 +112,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/scan-all-drives.ps1 
 ```
 
 要点：走 .NET `DirectoryInfo.EnumerateDirectories/EnumerateFiles` 栈式遍历，跳过 `ReparsePoint`，不用 robocopy 汇总行，不用 `Get-ChildItem` 递归（慢一个数量级）。实测四盘 2.79T、C 盘 152G / 105 万文件，全部扫完 166 秒。换机器或换口径后，先在 `C:\msys64` 这类小目录上对一次真值，再全量跑。
+
+### 3.1c 磁盘快照：记录基线 + 找出谁在长
+
+用户问「空间怎么又少了」「下次怎么快速定位」「全盘快照」时使用。两个脚本：`scripts/snapshot.ps1` 拍快照，`scripts/snapshot-diff.ps1` 出对比报告。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\snapshot.ps1 -Root 'C:\' -OutDir 'D:\DiskSnapshots' -Label baseline
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\snapshot.ps1 -Root 'C:\' -OutDir 'D:\DiskSnapshots' -Label after
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\snapshot-diff.ps1 -BasePath <旧快照.json> -CurrentPath <新快照.json> -OutFile <报告.md>
+```
+
+快照按目录聚合体积、文件数、直接子目录数、权限错误数和跳过的链接数，不逐个文件存，四盘基线合计只有 57MB。对比报告给出总账、顶层增长分布、增长/缩减/新增/消失目录，权限一侧读不到的目录标「不可比较」而不是当成暴涨。
+
+使用前三个前提：两份快照的 `-Root` 完全一致；权限级别一致（都管理员或都普通用户）；拍完后用同一份快照自比一次，结果必须全零。完整设计与实测数据见 `references/snapshot-design.md`。
 
 ### 3.2 `tools/build_treemap.py` —— 生成可钻取的容量图
 
