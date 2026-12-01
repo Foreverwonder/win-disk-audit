@@ -53,6 +53,10 @@ powershell -ExecutionPolicy Bypass -File scripts\drill-down.ps1 -Target "C:\User
 
 `[System.IO.Directory]::Delete($path, $true)` 遇到只读文件会中途抛异常，前面的删掉了、后面的留下，报错信息是「访问被拒绝」，看起来像被进程占用，其实没有任何进程。正确姿势是先递归清掉 ReadOnly 属性再删，失败重试三次。
 
+### 清理工具自己也在吃空间
+
+如果你是用 AI 客户端或带版本管理的编辑器来做清理，注意它可能有「文件修改回滚」功能：每次检测到文件被删改，先把原文件完整复制一份。你在它监控的目录里删 5G，它备份 5G，净收益为零；你去删它自己的备份，它再备份一次。处理办法是退出工具之后再手动清 `modify_backup_v2` 这类目录，详见 [docs/pitfalls.md](docs/pitfalls.md) 第 13 条。
+
 ## 判据：这个目录该不该删
 
 问三个问题。

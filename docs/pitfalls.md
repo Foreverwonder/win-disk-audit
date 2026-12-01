@@ -115,3 +115,20 @@ if ($_.Attributes.ToString() -match 'ReparsePoint') { ... }
 **Program Files 里有三套 Edge。** `EdgeCore`、`Edge`、`EdgeWebView` 各自带一份 300MB 的 `msedge.dll`，加上 `System32\Microsoft-Edge-WebView` 和 `WinSxS` 里的，同一个文件在盘上有五六份。加上用户数据目录，Edge 一家能占近 10G。
 
 **更新器缓存长期不清理。** `GoogleUpdater\crx_cache`、`AppData\Local\Temp\workbuddy-update-*`、微信的 `update\patch`，这些是装完就没用的安装包，单个几百兆，而且是「不删就一直在」的典型。
+
+## 13. 在 AI 工具自己的会话目录里删东西，会越删越大
+
+**现象**：让 AI 清理 5.8G 缓存，删完可用空间反而少了 5.7G。再看工具自己的会话目录，从 12G 涨到了 26.8G。
+
+**实际**：新一代 AI 客户端普遍带「文件修改回滚」能力，实现方式是**每次检测到文件被删改，先把原文件完整复制一份**存到 `workspace\sessions\<会话ID>\modify_backup_v2\commits\<序号>\snapshots\`。所以你删它监控范围内的东西，它备份一次；你想删掉这些备份，它再备份一次，形成套娃。今天删掉的 22G 里，有 11.5G 变成了这类快照。
+
+**怎么办**：不要在工具运行期间删它自己的数据目录。正确顺序是：
+
+1. 完全退出该工具（不是关窗口，是退出进程）
+2. 用资源管理器打开 `%USERPROFILE%\.workbuddy\workspace\sessions\`
+3. 删掉会话目录下的 `modify_backup_v2` 整个文件夹
+4. 重启工具
+
+删的是回滚副本，不影响对话记录本身——对话正文在 `.workbuddy\projects\` 下的 `.jsonl` 里，是另一个文件。
+
+**顺便**：这也是「为什么每次清理完，过几天又满了」的一个隐藏答案。如果清理动作本身触发备份，收益会被吃掉一半。
