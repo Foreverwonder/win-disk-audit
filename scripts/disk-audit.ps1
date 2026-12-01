@@ -5,22 +5,35 @@ param(
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
-$nullTarget = Join-Path $env:TEMP '__robocopy_nul__'
 
+# .NET directory-stack walk.
+# Do NOT parse robocopy summary rows: their column headers are localized
+# ("Dirs :" / "目录:" / "Verzeichnisse:"), and a regex tuned to one locale
+# silently returns 0 for every directory instead of failing loudly.
 function Get-DirStat {
     param([string]$Path)
-    $out = robocopy $Path $nullTarget /L /S /BYTES /NJH /NC /NFL /NDL /XJ /R:0 /W:0
-    $nums = $out | Where-Object { $_ -match '^\s*\S+\s+[0-9]' }
-    $bytes = 0; $files = 0; $fail = 0
-    if ($nums.Count -ge 3) {
-        $dirRow  = @($nums[0] -split '\s+' | Where-Object { $_ -ne '' })
-        $fileRow = @($nums[1] -split '\s+' | Where-Object { $_ -ne '' })
-        $byteRow = @($nums[2] -split '\s+' | Where-Object { $_ -ne '' })
-        $files = [int64]$fileRow[1]
-        $bytes = [int64]$byteRow[1]
-        if ($byteRow.Count -ge 6) { $fail = [int64]$byteRow[5] }
+    $bytes = [int64]0
+    $files = [int64]0
+    $denied = 0
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($Path)
+    while ($stack.Count -gt 0) {
+        $cur = $stack.Pop()
+        try {
+            $di = New-Object System.IO.DirectoryInfo $cur
+            foreach ($sub in $di.EnumerateDirectories()) {
+                if (($sub.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                $stack.Push($sub.FullName)
+            }
+        } catch { $denied++ }
+        try {
+            foreach ($f in (New-Object System.IO.DirectoryInfo $cur).EnumerateFiles()) {
+                $bytes += $f.Length
+                $files++
+            }
+        } catch { $denied++ }
     }
-    return [pscustomobject]@{ Bytes = [bytes]$bytes; Files = $files; Fail = $fail }
+    return [pscustomobject]@{ Bytes = $bytes; Files = $files; Fail = $denied }
 }
 
 "# disk audit $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | Out-File $OutFile -Encoding utf8
