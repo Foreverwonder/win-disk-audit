@@ -115,7 +115,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/scan-all-drives.ps1 
 
 ### 3.1c 磁盘快照：记录基线 + 找出谁在长
 
-用户问「空间怎么又少了」「下次怎么快速定位」「全盘快照」时使用。两个脚本：`scripts/snapshot.ps1` 拍快照，`scripts/snapshot-diff.ps1` 出对比报告。
+用户问「空间怎么又少了」「下次怎么快速定位」「全盘快照」时使用。
+
+**交互式排查优先推荐 WhoShitsOnMyC**（`Kami958/WhoShitsonMyC`，v1.2.0 单文件 exe，GPL-3.0）。它快三倍、有图形界面、diff 能逐层下钻，节点还带 mtime、链接目标和不可比较标记。本仓库不捆它的可执行文件，只给下载地址和用法；它的「待删列表」会真删文件，用之前仍走本 skill 的确认、备份、逐项核验纪律。实测对比见 `references/whoshitsonmyc-comparison.md`。
+
+自动化脚本、定时基线、需要精确物理占用（不被 junction 干扰）的场景，用下面这套自己的 CLI：两个脚本 `scripts/snapshot.ps1` 拍快照，`scripts/snapshot-diff.ps1` 出对比报告。两套快照格式互不兼容，别混着比。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\snapshot.ps1 -Root 'C:\' -OutDir 'D:\DiskSnapshots' -Label baseline
