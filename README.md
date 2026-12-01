@@ -2,7 +2,9 @@
 
 Windows C 盘占用审计的方法论与脚本。目标不是「清理垃圾」，而是先搞清楚每一 G 花在哪，再决定是删、是搬、还是压根不该动。
 
-仓库里同时收了一份可直接装进 WorkBuddy 的 Skill：`skill/win-disk-cleanup/`。它包含完整的工作流、判据库、扫描与出图脚本，以及逐轮的真实案例档案。详见 `skill/win-disk-cleanup/SKILL.md`。
+仓库里同时收了一份可直接装进 WorkBuddy 的 Skill：`skill/win-disk-cleanup/`。它包含完整的工作流、判据库、扫描与出图脚本、逐轮的真实案例档案，以及磁盘快照基线/对比工具。详见 `skill/win-disk-cleanup/SKILL.md`。
+
+磁盘快照的思想来自 `Kami958/WhoShitsonMyC`（GPL-3.0）。本协议不兼容，因此这里只借设计、不拷代码，实现完全独立。空间正常时拍一份快照，掉了之后拍第二份，对比就知道是谁在长。设计与实测见 `skill/win-disk-cleanup/references/snapshot-design.md`。
 
 ## 为什么不用现成工具
 
