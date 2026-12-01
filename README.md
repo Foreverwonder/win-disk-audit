@@ -2,6 +2,8 @@
 
 Windows C 盘占用审计的方法论与脚本。目标不是「清理垃圾」，而是先搞清楚每一 G 花在哪，再决定是删、是搬、还是压根不该动。
 
+仓库里同时收了一份可直接装进 WorkBuddy 的 Skill：`skill/win-disk-cleanup/`。它包含完整的工作流、判据库、扫描与出图脚本，以及逐轮的真实案例档案。详见 `skill/win-disk-cleanup/SKILL.md`。
+
 ## 为什么不用现成工具
 
 磁盘属性页只告诉你一个总数。TreeSize 扫得慢，而且不区分「能删」和「删了会出事」。CCleaner 那类只扫缓存，对 AppData 里几十 G 的软件数据毫无办法。
@@ -10,7 +12,9 @@ Windows C 盘占用审计的方法论与脚本。目标不是「清理垃圾」�
 
 ## 核心思路
 
-**第一步，算账。** 用 `robocopy /L` 的列表模式扫全盘，它比 `Get-ChildItem -Recurse` 快三到五倍，200G 大约 75 秒。扫完拿到的总和对不上「已用空间」，差额就是权限读不到的部分（WindowsApps、System Volume Information、NTFS 元数据），这本身也是结论。
+**第一步，算账。** 用 .NET 目录栈遍历扫全盘（`scripts/disk-audit.ps1`），200G / 105 万文件约 57 秒。扫完拿到的总和对不上「已用空间」，差额就是权限读不到的部分（WindowsApps、System Volume Information、NTFS 元数据），这本身也是结论。
+
+早期版本用 `robocopy /L` 解析汇总行，后来发现它的表头是本地化的，换语言环境会把所有体积静默解析成 0，见 `docs/pitfalls.md` 第 14 条。**不要再用 robocopy 汇总行做体积统计。**
 
 **第二步，分类。** 按「能不能动」把钱分成四堆：
 
