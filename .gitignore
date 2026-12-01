@@ -1,0 +1,5 @@
+*.log
+*.tmp
+__robocopy_nul__/
+.vscode/
+.idea/
