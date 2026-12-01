@@ -158,3 +158,25 @@ if ($_.Attributes.ToString() -match 'ReparsePoint') { ... }
 **判断是否清完**：直接量 `%USERPROFILE%\.workbuddy\workspace\sessions` 的总大小。恢到 1G 以内就是正常了。留在那里的 `.modify_backup_meta`（本次 11.5 万个小文件、约 16MB）和空的 `modify_backup_v2` 壳子是元数据残留，不用管。
 
 **顺便**：这也是「为什么每次清理完，过几天又满了」的一个隐藏答案。清理动作本身会触发备份，收益会被吃掉一半，而这个吃掉的部分要等重启才吐出来。所以别在清理当天就判断"没用"，重开一次再看。
+
+## 14. 用 robocopy 汇总行算体积，换个语言环境就全变 0
+
+**现象**：同一份扫描脚本，之前跑出 C 盘 150.06G，这次跑出来每个目录都是 `0.00 GB`，对账行显示 `SCANNED 0.00 GB / GAP 152.76 GB`。脚本不报错，就是全零。
+
+**原因**：robocopy 的汇总行表头是本地化的。英文是 `Dirs : / Files : / Bytes :`，中文是 `目录: / 文件: / 字节:`。用 `^\s*\S+\s+[0-9]` 这种正则去抓「以非空白开头、后面跟数字」的行，遇到 `Dirs :` 时 `\S+` 吃掉 `Dirs`，`\s+` 吃掉空格，`[0-9]` 撞上冒号就失败，于是 Dirs 行被跳过、后续行列整体错位，最终取到空值，变成 0。
+
+**更阴的地方**：它不报错。你拿到一份格式完好、数字全是 0 的报告，还以为盘是空的。
+
+**修法**：别解析文本汇总行，直接走 .NET 栈式遍历——用 `System.Collections.Stack` 存目录，`DirectoryInfo.EnumerateDirectories()` 压栈、`EnumerateFiles()` 累加长度，遇到带 `ReparsePoint` 属性的目录跳过。完整实现见 `scripts/disk-audit.ps1` 和 `scripts/scan-all-drives.ps1`。
+
+这个写法比 robocopy 还快：本次四盘 2.79T、C 盘 152G / 105 万文件，全部扫完 166 秒（C 57 秒、D 57 秒、E 33 秒、F 19 秒）。
+
+**必须做的验证**：换口径之后先拿一个小目录对一次数。本次用 `C:\msys64` 验证，脚本报 1.30 GB / 48,405 文件，与 `du` 口径一致，才敢全量跑。任何测量脚本改完都要先在小样本上对一次真值，否则你只是在生产更精致的错数字。
+
+**顺带**：判断 ReparsePoint 要用 `($sub.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0` 这种位运算，不要用 `-match 'ReparsePoint'` 拼字符串，也不要用 `Get-ChildItem | Where-Object {...}`——后者在有几十万文件的目录上慢一个数量级。
+
+## 15. 全盘扫描要按「盘」分开对账，别加总
+
+四块盘扫完，先把每块盘各自做一次 `扫描量 vs 系统报告已用量` 的对账，再加总。原因是不同盘的缺口成因完全不同：C 盘缺口通常是 WindowsApps（TrustedInstaller 锁定）加 System Volume Information 加 NTFS 元数据；D/E/F 这些纯数据盘缺口一般只有 1~4G，属于正常的 NTFS 元数据开销。如果把四盘合并对账，C 盘那 21G 的缺口会被其他盘摊薄，看起来像"整体没问题"，实际上系统盘的问题被藏住了。
+
+本次实测：C 缺口 21.55G（正常，全是权限锁死区域）、D 缺口 1.25G、E 缺口 1.78G、F 缺口 3.99G。
